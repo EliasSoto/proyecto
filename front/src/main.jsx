@@ -16,7 +16,7 @@ function Icon({name}) {
 }
 function Avatar({contact}) {
   const initials = contact.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('')
-  return <span className="avatar" aria-hidden="true" style={{'--h': [214,257,168,341,28][(contact.id-1)%5]}}>{initials.toUpperCase()}</span>
+  return <span className="avatar" aria-hidden="true">{initials.toUpperCase()}</span>
 }
 
 function App() {
