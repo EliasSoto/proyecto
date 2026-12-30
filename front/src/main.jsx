@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './style.css'
 
-const endpoint = (import.meta.env.DEV ? 'http://localhost:8000' : '') + '/api/contacts'
+const endpoint = (import.meta.env.DEV ? (import.meta.env.VITE_API_URL || 'http://localhost:8000') : '') + '/api/contacts'
 const normalize = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 const paths = {
   plus: 'M12 5v14M5 12h14',
