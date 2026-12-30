@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './style.css'
 
-const endpoint = (import.meta.env.DEV ? 'http://localhost:8000' : '') + '/api/contacts'
+const endpoint = (import.meta.env.DEV ? (import.meta.env.VITE_API_URL || 'http://localhost:8000') : '') + '/api/contacts'
 const normalize = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 const paths = {
   plus: 'M12 5v14M5 12h14',
@@ -26,6 +26,7 @@ function App() {
   const [mode,setMode] = useState('list')
   const [error,setError] = useState('')
   const [busy,setBusy] = useState(false)
+  const [favorites, setFavorites] = useState(false)
 
   async function load() {
     setError('')
@@ -38,7 +39,7 @@ function App() {
   useEffect(()=>{ load() },[])
 
   const q = normalize(query.trim())
-  const visible = (items ?? []).filter(c =>
+  const visible = (items ?? []).filter(c => !favorites || c.favorite).filter(c =>
     normalize(c.name).includes(q) || normalize(c.email || '').includes(q) ||
     c.phone.includes(q) || (/^[0-9 ()+.-]+$/.test(q) && /\d/.test(q) &&
       c.phone.replace(/\D/g,'').includes(q.replace(/\D/g,'')))
@@ -62,9 +63,22 @@ function App() {
       const contact = await res.json()
       setItems([...items,contact])
       setSelected(contact.id)
+      setFavorites(false)
       setQuery('')
       change('detail')
     } catch { setError('No se pudo guardar el contacto.') }
+    finally { setBusy(false) }
+  }
+  async function toggleFavorite() {
+    setBusy(true)
+    setError('')
+    try {
+      const res = await fetch(endpoint + '/' + current.id + '/favorite?favorite=' + !current.favorite, {method:'PATCH'})
+      if (!res.ok) throw Error()
+      const updated = await res.json()
+      setItems(items.map(c => c.id === updated.id ? updated : c))
+      if (favorites && !updated.favorite) change('list')
+    } catch { setError('No se pudo actualizar el favorito.') }
     finally { setBusy(false) }
   }
   async function remove() {
@@ -83,11 +97,17 @@ function App() {
     <aside>
       <header><h1>Contactos</h1><span>{items?.length}</span></header>
       <label className="search"><Icon name="search"/><input type="search" aria-label="Buscar contactos" placeholder="Buscar" value={query} disabled={!items || busy} onChange={e=>{setQuery(e.target.value);change('list')}}/></label>
+      <div className="filters">
+        {[false,true].map(value => <button key={String(value)} disabled={busy || !items || mode==='new'}
+          aria-pressed={favorites===value} onClick={()=>{setFavorites(value);change('list')}}>
+          {value ? '★ Favoritos' : 'Todos'}
+        </button>)}
+      </div>
       <nav>
         {!items ? error ? <button onClick={load}>{error} Reintentar</button> : 'Cargando…' :
-          !visible.length ? <p>{items.length ? 'Sin resultados' : 'Aún no hay contactos'}</p> :
+          !visible.length ? <p>{favorites && !q ? 'Marca una estrella en la ficha de un contacto.' : items.length ? 'Sin resultados' : 'Aún no hay contactos'}</p> :
           visible.map(c=><button key={c.id} disabled={busy} aria-pressed={current===c && mode!=='new'} onClick={()=>{setSelected(c.id);change('detail')}}>
-            <Avatar contact={c}/><span>{c.name}<small>{c.phone || c.email}</small></span>
+            <Avatar contact={c}/><span>{c.favorite && <b aria-label="Favorito">★ </b>}{c.name}<small>{c.phone || c.email}</small></span>
           </button>)}
       </nav>
       {add}
@@ -103,6 +123,9 @@ function App() {
       </form> : current ? <>
         <button className="return" disabled={busy} onClick={()=>change('list')}><Icon name="back"/>Contactos</button>
         <Avatar contact={current}/><h2>{current.name}</h2>
+        {mode!=='delete' && <button className="star" disabled={busy} aria-pressed={current.favorite} onClick={toggleFavorite}>
+          {current.favorite ? '★ Quitar de favoritos' : '☆ Añadir a favoritos'}
+        </button>}
         <article>
           {current.phone && <a href={'tel:'+current.phone}><small>Teléfono</small>{current.phone}</a>}
           {current.email && <a href={'mailto:'+current.email}><small>Correo electrónico</small>{current.email}</a>}
@@ -110,7 +133,11 @@ function App() {
         {mode==='delete' ? <div><strong>¿Eliminar este contacto?</strong>
           <footer><button disabled={busy} onClick={()=>change('detail')}>Cancelar</button><button disabled={busy} className="danger" onClick={remove}>Eliminar</button></footer></div> :
           <button className="danger" onClick={()=>change('delete')}><Icon name="trash"/>Eliminar contacto</button>}
-      </> : items && <div className="empty">
+      </> : favorites && !q ? <div className="empty">
+        <div className="gold">★</div><h2>Sin favoritos</h2>
+        <p>Marca una estrella para tener tus contactos a mano.</p>
+        <button onClick={()=>setFavorites(false)}>Ver todos</button>
+      </div> : items && <div className="empty">
         <div className="book"><Icon name={items.length?'search':'user'}/></div>
         <h2>{items.length?'Sin resultados':'Tu agenda'}</h2>
         <p>{items.length?'Prueba con otro nombre, teléfono o correo.':'Guarda tu primer contacto para empezar.'}</p>

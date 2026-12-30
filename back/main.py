@@ -32,6 +32,7 @@ async def lifespan(app):
                 phone TEXT NOT NULL, email TEXT
             )
         """)
+        db.execute("ALTER TABLE contacts ADD COLUMN IF NOT EXISTS favorite BOOLEAN NOT NULL DEFAULT FALSE")
     yield
 
 
@@ -39,7 +40,7 @@ app = FastAPI(title="Agenda", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[s.strip() for s in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")],
-    allow_methods=["GET", "POST", "DELETE"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Content-Type"],
 )
 
@@ -57,6 +58,18 @@ def create(contact: Contact):
             "INSERT INTO contacts(name, phone, email) VALUES (%s,%s,%s) RETURNING *",
             (contact.name, contact.phone, contact.email),
         ).fetchone()
+
+
+@app.patch("/api/contacts/{contact_id}/favorite")
+def set_favorite(contact_id: int, favorite: bool):
+    with psycopg.connect(row_factory=dict_row) as db:
+        contact = db.execute(
+            "UPDATE contacts SET favorite=%s WHERE id=%s RETURNING *",
+            (favorite, contact_id),
+        ).fetchone()
+        if not contact:
+            raise HTTPException(404, "Contacto inexistente")
+        return contact
 
 
 @app.delete("/api/contacts/{contact_id}", status_code=204)
